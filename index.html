@@ -164,6 +164,8 @@ svg.mm{width:100%;max-width:170px;background:#fff;border-radius:8px}
 .report .subs{display:grid;grid-template-columns:1fr 1fr;gap:3px 16px;font-size:11.5px}
 .report .rf{border-top:1px solid #e5e7eb;margin-top:16px;padding-top:6px;text-align:center;color:#9ca3af;font-size:10px}
 @media print{body>header,.sb,.noprint,#toast{display:none!important}body{background:#fff}.report{margin:0;padding:0;max-width:none;border-radius:0}.report .pb{break-after:page}.report .mc,.report table,.report .r2{break-inside:avoid}@page{size:A4;margin:14mm}}
+.newm{background:#1c7ed6;border-color:#1c7ed6;font-weight:700;min-height:40px;padding:6px 14px}
+.nm3{display:grid;gap:8px;margin-top:12px}.nm3 button{text-align:left;min-height:60px;font-size:16px}.nm3 button span{display:block;font-size:13px;opacity:.75;font-weight:400}
 /* modal */
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:20px 10px}
 #modal.on{display:flex}
@@ -213,6 +215,7 @@ h3.tt{margin:10px 0 6px;font-size:16px}
   <button class="tab" data-a="tab" data-t="stats">Statistiche</button>
   <button class="tab" data-a="tab" data-t="teams">Squadre</button>
   <button class="tab" data-a="tab" data-t="data">Dati</button>
+  <span style="flex:1"></span><button class="newm" data-a="new">＋ Nuova partita</button>
 </header>
 <div id="view"></div>
 <div id="modal"><div class="mbox" id="mbox"></div></div>
@@ -802,7 +805,7 @@ function matchView(){
   let over='';
   if(S.done){
     over=`<div class="over"><div class="ovb"><p class="big">Set ${S.i+1} a <span class="t${S.winner}">${esc(M.teams[S.winner].name)}</span> · ${S.score.A}-${S.score.B}</p>
-    ${C.over?`<p>Partita finita: <b class="t${C.winner}">${esc(M.teams[C.winner].name)}</b> vince ${C.sw[C.winner]}-${C.sw[other(C.winner)]}</p><div class="row"><button class="primary" data-a="tab" data-t="stats">Statistiche</button><button data-a="undo">↶ Annulla ultimo punto</button></div>`
+    ${C.over?`<p>Partita finita: <b class="t${C.winner}">${esc(M.teams[C.winner].name)}</b> vince ${C.sw[C.winner]}-${C.sw[other(C.winner)]}</p><div class="row"><button class="primary" data-a="tab" data-t="report">📄 Report</button><button data-a="tab" data-t="live">📊 Live</button><button data-a="new">＋ Nuova partita</button><button data-a="undo">↶ Annulla ultimo punto</button></div>`
     :`<div class="row"><button class="primary" data-a="lineup">Formazione set ${S.i+2}</button><button data-a="undo">↶ Annulla ultimo punto</button></div>`}</div></div>`;
   }
   const lp=sel.pid?pl(sel.pid):null;
@@ -1435,9 +1438,16 @@ document.addEventListener('click',ev=>{
     case'export':download(fname()+'.json',JSON.stringify(M,null,1),'application/json');break;
     case'csv':exportCSV();break;
     case'import':$('#impfile').click();break;
-    case'new':showModal(`<h3>Nuova partita</h3><p>La partita corrente verrà sostituita. Se ti serve, esportala prima.</p>
-      <div class="row"><button data-a="close">Annulla</button><button data-a="new-keep" class="primary">Nuova, mantieni le squadre</button><button data-a="new-all" class="danger">Nuova, tutto da zero</button></div>`);break;
-    case'new-keep':M=newMatch(JSON.parse(JSON.stringify(M.teams)));sel=rs();closeModal();tab='match';commit();break;
+    case'new':{const my=M.my==='B'?'B':'A',has=M.events.length>0;showModal(`<h3>Nuova partita</h3>
+      ${has?`<p>La partita in corso (${esc(M.teams.A.name)} – ${esc(M.teams.B.name)}, ${M.sets.length} set) verrà sostituita. Salva prima un backup se vuoi conservarla.</p><div class="row"><button data-a="export">⬇ Salva backup della partita in corso</button></div>`:'<p>Scegli come partire.</p>'}
+      <div class="nm3">
+       <button data-a="new-my" class="primary">Tieni <b>${esc(M.teams[my].name)}</b>, nuovo avversario<span>Ti porta in "Squadre" per inserire l'altra squadra</span></button>
+       <button data-a="new-keep">Tieni tutte e due le squadre<span>Stessi roster, partita da zero</span></button>
+       <button data-a="new-all" class="danger">Tutto da zero<span>Squadre e roster nuovi</span></button>
+      </div>
+      <div class="row" style="margin-top:10px"><button data-a="close">Annulla</button></div>`);break;}
+    case'new-my':{const my=M.my==='B'?'B':'A',ot=other(my),T=JSON.parse(JSON.stringify(M.teams));T[ot]={name:'Avversario',players:[]};M=newMatch(T);M.my=my;sel=rs();closeModal();tab='teams';commit();toast('Inserisci l\'avversario, poi vai su Partita');break;}
+    case'new-keep':{const my=M.my;M=newMatch(JSON.parse(JSON.stringify(M.teams)));M.my=my;sel=rs();closeModal();tab='match';commit();break;}
     case'new-all':M=newMatch();sel=rs();closeModal();tab='teams';commit();break;
   }
 });
