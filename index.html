@@ -568,7 +568,10 @@ function receiverFor(team,mx,my){
   // inversa:  martello prima linea in 5, martello seconda linea in 6, libero in 1
   let rx=M.teams[team].rx==='inv'?'inv':'cl';
   for(let j=S.rally.length-1;j>=0;j--){const x=M.events[S.rally[j]];if(x.sk==='S'&&x.rx){rx=x.rx;break;}}
-  const L=rx==='inv'?{sx:fS,c:bS,dx:lib}:{dx:fS,c:lib,sx:bS};
+  // con il palleggiatore non in 1 lo schema è fisso: martello di prima linea sempre in 5
+  //   pall. in 3 o 6: martello 2ª linea in 1, libero in 6 · pall. in 2, 4 o 5: martello 2ª linea in 6, libero in 1
+  const sp=r.findIndex(p=>pl(p).role==='P')+1;
+  const L=[3,6].includes(sp)?{sx:fS,c:lib,dx:bS}:[2,4,5].includes(sp)?{sx:fS,c:bS,dx:lib}:rx==='inv'?{sx:fS,c:bS,dx:lib}:{dx:fS,c:lib,sx:bS};
   return L[lane]||L.c||L.sx||L.dx||nearest(team,mx,my);
 }
 // pallonetto (palla corta, entro ~3,5 m dalla rete): non difende chi mura
@@ -915,7 +918,7 @@ function lineupHTML(){
     const cell=pos=>`<div class="lucell"><span>P${pos}${pos===1?' · batte':''}</span><select data-f="lu" data-team="${t}" data-pos="${pos}">${opts(LU[t][pos-1])}</select></div>`;
     return`<div><h3 class="tt t${t}">${esc(M.teams[t].name)}</h3><div class="lunet">RETE</div><div class="lugrid">${[4,3,2,5,6,1].map(cell).join('')}</div>
     <div class="lucell luset" style="margin-top:8px"><span>Chi è il palleggiatore? (ricavo gli altri ruoli dalla formazione)</span><select data-f="luset" data-team="${t}"><option value="">—</option>${LU[t].filter(Boolean).map(p=>`<option value="${p}" ${LU.set[t]===p?'selected':''}>${esc(pl(p).num)} ${esc(pl(p).name)}</option>`).join('')}</select></div>
-    <div class="lucell" style="margin-top:8px"><span>Libero (entra da solo al posto del centrale in seconda linea)</span><select data-f="lulib" data-team="${t}"><option value="">Nessun libero</option>${roster(t).map(p=>`<option value="${p.id}" ${p.id===LU.lib[t]?'selected':''}>${esc(p.num)} ${esc(p.name)}${rl(p)}</option>`).join('')}</select></div><div class="lucell" style="margin-top:8px"><span>Ricezione (la cambi anche prima di ogni battuta)</span><select data-f="rxmode" data-team="${t}"><option value="cl" ${M.teams[t].rx!=='inv'?'selected':''}>Classica: martello 1ª linea in 1, libero in 6, martello 2ª linea in 5 · pall. in 1: opposto in 4, martello in 2</option><option value="inv" ${M.teams[t].rx==='inv'?'selected':''}>Inversa: martello 1ª linea in 5, martello 2ª linea in 6, libero in 1 · pall. in 1: opposto in 2, martello in 4</option></select></div></div>`;
+    <div class="lucell" style="margin-top:8px"><span>Libero (entra da solo al posto del centrale in seconda linea)</span><select data-f="lulib" data-team="${t}"><option value="">Nessun libero</option>${roster(t).map(p=>`<option value="${p.id}" ${p.id===LU.lib[t]?'selected':''}>${esc(p.num)} ${esc(p.name)}${rl(p)}</option>`).join('')}</select></div><div class="lucell" style="margin-top:8px"><span>Ricezione con palleggiatore in 1 (la cambi anche prima della battuta)</span><select data-f="rxmode" data-team="${t}"><option value="cl" ${M.teams[t].rx!=='inv'?'selected':''}>Classica: martello 1ª linea in 1, libero in 6, martello 2ª linea in 5 · pall. in 1: opposto in 4, martello in 2</option><option value="inv" ${M.teams[t].rx==='inv'?'selected':''}>Inversa: martello 1ª linea in 5, martello 2ª linea in 6, libero in 1 · pall. in 1: opposto in 2, martello in 4</option></select></div></div>`;
   };
   return`<h3>${LU.edit?'Correggi formazione':'Formazione'} set ${i+1}${i===4?' (tie-break a 15)':''}</h3>${LU.edit?'<p class="small">Formazione di <b>inizio set</b>: le azioni già registrate restano, e l\'app ricalcola rotazioni e posizioni da qui.</p>':''}
   <div class="lurow">${team('A')}${team('B')}</div>
@@ -1091,6 +1094,7 @@ function matchView(){
 }
 function p1Strip(S){
   if(S.done||S.rally.length)return'';
+  if(pl(S.rot[other(S.serve)][0]).role!=='P')return''; // la scelta serve solo con il palleggiatore in 1
   const o=other(S.serve),rx=M.teams[o].rx==='inv'?'inv':'cl',b=(k,v)=>k===v?'on b'+o:'';
   let h=`<div class="p1q"><span><b class="t${o}">${esc(M.teams[o].name)}</b> riceve:</span><button data-a="rxt" data-team="${o}" data-k="cl" class="${b(rx,'cl')}" title="Martello 1ª linea in 1, libero in 6, martello 2ª linea in 5; con pall. in 1 opposto in 4 e martello in 2">Classica</button><button data-a="rxt" data-team="${o}" data-k="inv" class="${b(rx,'inv')}" title="Martello 1ª linea in 5, martello 2ª linea in 6, libero in 1; con pall. in 1 opposto in 2 e martello in 4">Inversa</button>`;
   if(pl(S.rot[o][0]).role==='P')h+=`<span class="sp2 small">Pall. in 1: ${rx==='cl'?'opposto in 4, martello in 2':'opposto in 2, martello in 4'}</span>`;
@@ -1691,7 +1695,7 @@ function importFiles(files){
 function teamsView(){
   return`<div class="wrap"><div class="cards">${['A','B'].map(t=>`<div class="box">
    <div class="lbl">Nome squadra ${t}</div><input data-f="tname" data-team="${t}" value="${esc(M.teams[t].name)}">
-   <div class="lucell" style="margin-top:8px"><span>Ricezione (la cambi anche prima di ogni battuta)</span><select data-f="rxmode" data-team="${t}"><option value="cl" ${M.teams[t].rx!=='inv'?'selected':''}>Classica: martello 1ª linea in 1, libero in 6, martello 2ª linea in 5 · pall. in 1: opposto in 4, martello in 2</option><option value="inv" ${M.teams[t].rx==='inv'?'selected':''}>Inversa: martello 1ª linea in 5, martello 2ª linea in 6, libero in 1 · pall. in 1: opposto in 2, martello in 4</option></select></div>
+   <div class="lucell" style="margin-top:8px"><span>Ricezione con palleggiatore in 1 (la cambi anche prima della battuta)</span><select data-f="rxmode" data-team="${t}"><option value="cl" ${M.teams[t].rx!=='inv'?'selected':''}>Classica: martello 1ª linea in 1, libero in 6, martello 2ª linea in 5 · pall. in 1: opposto in 4, martello in 2</option><option value="inv" ${M.teams[t].rx==='inv'?'selected':''}>Inversa: martello 1ª linea in 5, martello 2ª linea in 6, libero in 1 · pall. in 1: opposto in 2, martello in 4</option></select></div>
    <div class="tw" style="margin-top:10px"><table class="ptab"><tr><th style="width:70px">N°</th><th class="l">Cognome</th><th></th></tr>
    ${roster(t).map(p=>`<tr><td><input data-f="pnum" data-team="${t}" data-pid="${p.id}" value="${esc(p.num)}" inputmode="numeric"></td>
     <td><input data-f="pname" data-team="${t}" data-pid="${p.id}" value="${esc(p.name)}"></td>
