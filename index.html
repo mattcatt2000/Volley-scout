@@ -45,17 +45,19 @@ button.danger{background:#7a1f24;border-color:#a3282e}
 .plus{min-width:64px;min-height:64px;font-size:22px;border-radius:14px}
 .game{padding:8px 12px calc(22px + env(safe-area-inset-bottom));max-width:1400px;margin:0 auto}
 .cw{position:relative}
-.locbar{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:#0b111cee;border:2px solid #ffe14d;color:#ffe14d;padding:6px 8px 6px 14px;border-radius:12px;display:flex;flex-direction:column;gap:6px;font-weight:600;max-width:96%}
-.locbar.pl{left:1%;transform:none;max-width:47%}.locbar.pr{left:auto;right:1%;transform:none;max-width:47%}
+.locbar{position:absolute;top:3px;left:50%;transform:translateX(-50%);background:#0b111cf2;border:2px solid #ffe14d;color:#ffe14d;padding:2px 4px 2px 10px;border-radius:10px;display:flex;align-items:center;font-weight:600;font-size:14px;max-width:99%;width:max-content;white-space:nowrap;z-index:3}
+.locbar.lbb{top:auto;bottom:3px;padding:2px 4px}
+.locbar .lb1,.locbar .lb2{flex-wrap:nowrap!important}
+.locbar.pl,.locbar.pr{left:50%;transform:translateX(-50%)}
 .locbar .lb1,.locbar .lb2{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.locbar .lb2{color:#e8eef7;font-weight:500;font-size:14px}.locbar .lb2 button{min-height:38px;padding:4px 10px}
+.locbar .lb2{color:#e8eef7;font-weight:500;font-size:14px}.locbar .lb2 button{min-height:34px;padding:2px 8px}
 .p1q{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;background:#3a2f0b;border:1px solid var(--warn);border-radius:10px;padding:6px 10px}
 .p1q button{min-height:42px;padding:6px 14px}
 .hasq #court{max-height:calc(100dvh - 330px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
 .p1q{padding:4px 10px!important;margin-top:6px!important}.p1q .sp2{margin-left:10px}.p1q .small{color:inherit;opacity:.75}
-.locbar .lb2 .ev{min-width:40px;font-size:17px;font-weight:700}.locbar .sp{width:10px}
+.locbar .lb2 .ev{min-width:34px;font-size:16px;font-weight:700}.locbar .sp{width:10px}
 .x.bk{margin-left:auto}.x.bk+.x{margin-left:0}
-.locbar button{min-height:38px;padding:4px 12px}
+.locbar button{min-height:34px;padding:2px 10px;font-size:14px}
 .over{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(11,17,28,.55);border-radius:16px}
 .ovb{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 20px;max-width:520px;text-align:center}
 .bar{display:flex;gap:8px;align-items:center;margin-top:10px}
@@ -688,7 +690,28 @@ function recordAction(v){
   }
 }
 function ptToast(w,srv){toast(`Punto <span class="t${w}">${esc(M.teams[w].name)}</span>${w!==srv&&!cur().done?' · cambio palla, ruota ↻':''}`);}
-function addPoint(team){const S=cur();if(!S||S.done)return;noAutoServe=false;const S0=S.serve;M.events.push({t:'pt',s:curIdx(),team});sel=rs();hideModal();commit();ptToast(team,S0);afterPoint();}
+// muro punto: prima di dare il punto chiedo chi ha murato
+function addPoint(team,force){
+  const S=cur();if(!S||S.done)return;
+  if(!force){const li=S.rally[S.rally.length-1],le=li!==undefined?M.events[li]:null;
+    if(le&&le.t==='act'&&le.sk==='A'&&le.team!==team&&le.auto&&!le.ev){askBlockPoint(team,li);return;}}
+  pointNow(team);
+}
+function askBlockPoint(team,li){
+  const S=cur(),e=M.events[li],sug=e.blk&&S.rot[team].slice(1,4).includes(e.blk)?e.blk:suggestBlocker(e.team,e.pid);
+  const front=[1,2,3].map(i=>S.rot[team][i]).filter(Boolean),oz=layout(S.rot[team],S.phase[team]);
+  const lab=p=>{const r=pl(p).role;return r==='C'?'Centrale':r==='S'?'Schiacciatore':r==='O'?'Opposto':r==='P'?'Palleggiatore':'Zona '+(oz.indexOf(p)>=0?oz.indexOf(p)+1:'');};
+  front.sort((a,b)=>(b===sug)-(a===sug));
+  showModal(`<h3>Punto <span class="t${team}">${esc(M.teams[team].name)}</span>: ${e.back?'muro punto':'come?'}</h3>
+  <div class="lbl">${e.back?'Chi ha murato?':'Se è muro punto, chi ha murato?'}</div>
+  <div class="row big2">${front.map(p=>`<button class="b${team} ${p===sug?'on':''}" data-a="bppick" data-i="${li}" data-team="${team}" data-pid="${p}">#${esc(pl(p).num)} ${esc(pl(p).name)}<br><span style="font-size:13px;font-weight:500;opacity:.85">${lab(p)}</span></button>`).join('')}</div>
+  <div class="row" style="margin-top:12px">${e.back?'':`<button data-a="bpnone" data-team="${team}">No muro: errore d'attacco</button>`}<button data-a="close">Annulla</button></div>`);
+}
+function blockPointPick(team,li,pid){
+  const e=M.events[li];if(e){e.back=true;e.blk=pid;const k=attKind(cur(),e.team,e.pid),bp=M.teams[team].players.find(x=>x.id===pid),dir=bp&&bp.bk&&bp.bk[k];delete e.bdir;delete e.bq;if(dir)e.bdir=dir;else e.bq=k;}
+  hideModal();pointNow(team);
+}
+function pointNow(team){const S=cur();if(!S||S.done)return;noAutoServe=false;const S0=S.serve;M.events.push({t:'pt',s:curIdx(),team});sel=rs();hideModal();commit();ptToast(team,S0);afterPoint();}
 function timeout(team){const S=cur();if(!S||S.done)return;if(S.to[team]>=2){toast('Timeout esauriti in questo set');return;}M.events.push({t:'to',s:curIdx(),team});commit();toast(`Timeout ${esc(M.teams[team].name)}`);}
 function undo(){
   sel=rs();hideModal();
@@ -1034,10 +1057,10 @@ function matchView(){
     }
     if(sel.sk==='A'&&le&&le.sk==='E'&&le.team===sel.team&&SETTD[le.dest]){
       const li=S.rally[S.rally.length-1],lv=C.ann[li].effEv;
-      l2=`<div class="lb2"><span>Alzata ${esc(nm(SETDX,le.dest).toLowerCase())}:</span>${SETTD[le.dest].map(([k,l])=>`<button data-a="etype" data-k="${k}" class="${le.btype===k?'on':''}">${l}</button>`).join('')}<span class="sp"></span>${EV.E.map(([c,l])=>`<button data-a="elev" data-k="${c}" class="ev ${EVC[c]} ${lv===c?'on':''}" title="${l}">${c}</button>`).join('')}</div>`;
+      l2=`<div class="lb2"><span>Alzata:</span>${SETTD[le.dest].map(([k,l])=>`<button data-a="etype" data-k="${k}" class="${le.btype===k?'on':''}">${l}</button>`).join('')}<span class="sp"></span>${EV.E.map(([c,l])=>`<button data-a="elev" data-k="${c}" class="ev ${EVC[c]} ${lv===c?'on':''}" title="${l}">${c}</button>`).join('')}</div>`;
     }
     const onLeft=sel.team===(M.ui.flip?'B':'A');
-    loc=`<div class="locbar ${onLeft?'pl':'pr'}"><div class="lb1">👆 ${sel.sk==='S'?`Battuta ${sel.st==='F'?'float':sel.st==='R'?'rotante':''} di #${esc(lp.num)}: tocca dove arriva`:`Tocca dove arriva l'attacco di #${esc(lp.num)}`} <button data-a="skiploc">Salta</button>${sel.sk==='A'?'<button data-a="freeb" class="freeb">Palla libera</button><button data-a="altro">Altro…</button>':''}${S.rally.length?'<button data-a="back">↩ Indietro</button>':''}<button data-a="clearsel">Annulla</button></div>${l2}</div>`;
+    loc=`<div class="locbar ${onLeft?'pl':'pr'}"><div class="lb1">👆 ${sel.sk==='S'?`Battuta ${sel.st==='F'?'float':sel.st==='R'?'rotante':''} di #${esc(lp.num)}: tocca dove arriva`:`Attacco #${esc(lp.num)}: tocca dove arriva`} <button data-a="skiploc">Salta</button>${sel.sk==='A'?'<button data-a="freeb" class="freeb">Palla libera</button><button data-a="altro">Altro…</button>':''}${S.rally.length?'<button data-a="back">↩ Indietro</button>':''}<button data-a="clearsel">Annulla</button></div></div>${l2?`<div class="locbar lbb">${l2}</div>`:''}`;
   }
   const last=M.events.length?desc(M.events[M.events.length-1],M.events.length-1):'<span class="small">Tocca un giocatore per registrare un\'azione</span>';
   const rally=!S.done&&S.rally.length?S.rally.map(k=>{const e=M.events[k];return`<span class="rc"><span class="dot t${e.team}"></span>#${esc(pl(e.pid).num)} ${SK[e.sk]}${e.st?' '+STYPE[e.st].toLowerCase():''} <b>${C.ann[k].effEv}</b></span>`;}).join(''):'';
@@ -1789,6 +1812,8 @@ document.addEventListener('click',ev=>{
     case'reloc':sel.step='loc';sel.loc=null;sel.locM=null;hideModal();render();break;
     case'log':showModal(`<div class="ah"><div class="big">Azioni registrate</div><button class="x" data-a="close">✕</button></div>${logBox()}`);break;
     case'pt':addPoint(d.team);break;
+    case'bppick':blockPointPick(d.team,+d.i,d.pid);break;
+    case'bpnone':hideModal();pointNow(d.team);break;
     case'undo':undo();break;
     case'flip':M.ui.flip=!M.ui.flip;commit();break;
     case'to':timeout(d.team);break;
