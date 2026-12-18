@@ -964,18 +964,43 @@ function openLib(t){
 }
 function openSub(team){const S=cur();if(!S||S.done)return;SUB={team,out:'',in:''};showModal(subHTML());}
 function subWarn(){
-  const S=cur(),t=SUB.team,w=[];
-  if(!SUB.out||!SUB.in)return w;
+  if(!SUB.out||!SUB.in)return[];
   const lib=pl(SUB.out).role==='L'||pl(SUB.in).role==='L';
-  if(lib)return w;
-  if(S.subs[t]>=6)w.push('Limite di 6 cambi già raggiunto in questo set.');
+  if(lib)return[];
+  return pairWarn(SUB.team,SUB.out,SUB.in,cur().subs[SUB.team]>=6?'Limite di 6 cambi già raggiunto in questo set.':'');
+}
+function pairWarn(t,out,inn,lim){
+  const S=cur(),w=[];if(lim)w.push(lim);
+  const SUB={out,in:inn};
   const P=S.pairs[t];
   if(P[SUB.out]&&P[SUB.out].p!==SUB.in)w.push(`#${esc(pl(SUB.out).num)} può essere sostituito solo da #${esc(pl(P[SUB.out].p).num)} (regola delle coppie).`);
   if(P[SUB.in]&&P[SUB.in].p!==SUB.out)w.push(`#${esc(pl(SUB.in).num)} può entrare solo al posto di #${esc(pl(P[SUB.in].p).num)}.`);
   if(P[SUB.out]&&P[SUB.out].n>=2)w.push('Questa coppia ha già esaurito i suoi due cambi.');
   return w;
 }
+// doppio cambio: il palleggiatore della panchina entra per l'opposto, l'opposto della panchina entra per il palleggiatore
+function dblHTML(){
+  const S=cur(),t=SUB.team,on=S.rot[t],bench=roster(t).filter(p=>!on.includes(p.id)&&p.role!=='L');
+  const Ps=on.find(p=>pl(p).role==='P'),Os=on.find(p=>pl(p).role==='O');
+  const btn=(p,k)=>`<button data-a="dbl-pick" data-k="${k}" data-pid="${p.id}" class="${SUB[k]===p.id?'b'+t:''}">#${esc(p.num)} ${esc(p.name)}</button>`;
+  const head=`<h3>Doppio cambio · <span class="t${t}">${esc(M.teams[t].name)}</span> <span class="small">(cambi regolari: ${S.subs[t]}/6, questo ne conta 2)</span></h3>`;
+  if(!Ps||!Os)return head+`<p>Non trovo in campo ${!Ps?'il palleggiatore':''}${!Ps&&!Os?' e ':''}${!Os?"l'opposto":''}. Puoi indicare il ruolo tenendo premuto sul giocatore, oppure fare due cambi singoli.</p><div class="row"><button data-a="sub-single">← Cambio singolo</button><button data-a="close">Chiudi</button></div>`;
+  const w=SUB.np&&SUB.no?[...pairWarn(t,Os,SUB.np,S.subs[t]+2>6?'Con questo doppio cambio superi i 6 cambi del set.':''),...pairWarn(t,Ps,SUB.no,'')]:[];
+  return head+`<p class="small">Escono il palleggiatore <b>#${esc(pl(Ps).num)} ${esc(pl(Ps).name)}</b> e l'opposto <b>#${esc(pl(Os).num)} ${esc(pl(Os).name)}</b>.</p>
+  <div class="lbl">Nuovo palleggiatore: entra al posto dell'opposto #${esc(pl(Os).num)}</div><div class="pg">${bench.filter(p=>p.id!==SUB.no).map(p=>btn(p,'np')).join('')||'<span class="small">Nessuno in panchina</span>'}</div>
+  <div class="lbl" style="margin-top:12px">Nuovo opposto: entra al posto del palleggiatore #${esc(pl(Ps).num)}</div><div class="pg">${bench.filter(p=>p.id!==SUB.np).map(p=>btn(p,'no')).join('')||'<span class="small">Nessuno in panchina</span>'}</div>
+  ${w.map(x=>`<div class="warn">⚠ ${x}</div>`).join('')}
+  <div class="row" style="margin-top:12px"><button data-a="sub-single">← Cambio singolo</button><button class="primary" data-a="dbl-ok" data-ps="${Ps}" data-os="${Os}" ${SUB.np&&SUB.no?'':'disabled'}>${w.length?'Conferma comunque':'Conferma doppio cambio'}</button></div>`;
+}
+function confirmDbl(Ps,Os){
+  const t=SUB.team,T=M.teams[t].players,np=T.find(x=>x.id===SUB.np),no=T.find(x=>x.id===SUB.no);
+  if(!np||!no)return;
+  np.role='P';no.role='O';
+  M.events.push({t:'sub',s:curIdx(),team:t,out:Os,in:np.id,lib:false,dbl:true},{t:'sub',s:curIdx(),team:t,out:Ps,in:no.id,lib:false,dbl:true});
+  SUB=null;sel=rs();closeModal();commit();toast(`Doppio cambio: palleggiatore #${esc(np.num)}, opposto #${esc(no.num)}`);
+}
 function subHTML(){
+  if(SUB.dbl)return dblHTML();
   const S=cur(),t=SUB.team,on=S.rot[t];
   const bench=roster(t).filter(p=>!on.includes(p.id));
   const btn=(p,k)=>`<button data-a="sub-pick" data-k="${k}" data-pid="${p.id}" class="${SUB[k]===p.id?'b'+t:''}">#${esc(p.num)} ${esc(p.name)} <span class="small">${p.role}</span></button>`;
@@ -986,7 +1011,7 @@ function subHTML(){
   <div class="lbl" style="margin-top:12px">Entra (panchina)</div><div class="pg">${bench.map(p=>btn(p,'in')).join('')||'<span class="small">Nessun giocatore in panchina</span>'}</div>
   ${lib?'<p class="small">Sostituzione del libero: non conta nei 6 cambi.</p>':''}
   ${w.map(x=>`<div class="warn">⚠ ${x}</div>`).join('')}
-  <div class="row" style="margin-top:12px"><button data-a="close">Annulla</button><button class="primary" data-a="sub-ok" ${SUB.out&&SUB.in?'':'disabled'}>${w.length?'Conferma comunque':'Conferma cambio'}</button></div>`;
+  <div class="row" style="margin-top:12px"><button data-a="close">Annulla</button><button data-a="sub-dbl">⇄ Doppio cambio (palleggiatore ↔ opposto)</button><button class="primary" data-a="sub-ok" ${SUB.out&&SUB.in?'':'disabled'}>${w.length?'Conferma comunque':'Conferma cambio'}</button></div>`;
 }
 function confirmSub(){
   {const pi=M.teams[SUB.team].players.find(x=>x.id===SUB.in),po=pl(SUB.out);if(pi&&(!pi.role||pi.role==='X')&&po.role&&po.role!=='L'&&po.role!=='X')pi.role=po.role;}
@@ -1837,6 +1862,10 @@ document.addEventListener('click',ev=>{
     case'to':timeout(d.team);break;
     case'sub':openSub(d.team);break;
     case'sub-pick':SUB[d.k]=d.pid;showModal(subHTML());break;
+    case'sub-dbl':SUB={team:SUB.team,dbl:true,np:'',no:''};showModal(subHTML());break;
+    case'sub-single':SUB={team:SUB.team,out:'',in:''};showModal(subHTML());break;
+    case'dbl-pick':SUB[d.k]=d.pid;showModal(subHTML());break;
+    case'dbl-ok':confirmDbl(d.ps,d.os);break;
     case'sub-ok':confirmSub();break;
     case'lineup':openLineup();break;
     case'lineupedit':editLineup();break;
