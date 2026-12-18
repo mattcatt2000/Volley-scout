@@ -45,6 +45,11 @@ button.danger{background:#7a1f24;border-color:#a3282e}
 .plus{min-width:64px;min-height:64px;font-size:22px;border-radius:14px}
 .game{padding:8px 12px calc(22px + env(safe-area-inset-bottom));max-width:1400px;margin:0 auto}
 .cw{position:relative}
+.locside{position:absolute;top:50%;transform:translateY(-50%);width:7.6%;min-width:74px;display:flex;flex-direction:column;gap:5px;z-index:3}
+.locside.sl{left:.4%}.locside.sr{right:.4%}
+.locside button{min-height:40px;padding:3px 2px;font-size:13px;line-height:1.15;border:2px solid #ffe14d55}
+.locside .lsh{background:#0b111cee;border:2px solid #ffe14d;color:#ffe14d;border-radius:10px;text-align:center;font-size:12px;font-weight:600;padding:3px 2px;line-height:1.2}.locside .lsh b{font-size:17px}
+.lastev .lb2{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.lastev .lb2 button{min-height:34px;padding:2px 9px}.lastev .lb2 .ev{min-width:34px;font-size:16px;font-weight:700}.lastev .sp{width:6px}
 .locbar{position:absolute;top:3px;left:50%;transform:translateX(-50%);background:#0b111cf2;border:2px solid #ffe14d;color:#ffe14d;padding:2px 4px 2px 10px;border-radius:10px;display:flex;align-items:center;font-weight:600;font-size:14px;max-width:99%;width:max-content;white-space:nowrap;z-index:3}
 .locbar.lbb{top:auto;bottom:3px;padding:2px 4px}
 .locbar .lb1,.locbar .lb2{flex-wrap:nowrap!important}
@@ -65,6 +70,8 @@ button.danger{background:#7a1f24;border-color:#a3282e}
 header{padding-top:max(8px,env(safe-area-inset-top))!important;padding-left:max(12px,env(safe-area-inset-left))!important;padding-right:max(12px,env(safe-area-inset-right))!important}
 .momo{background:#5b3a8a}
 .bar>button{flex:0 0 auto}
+.lastev .lb2{flex-wrap:nowrap}
+@media (max-width:1120px){.bar{gap:5px}.bar>button{padding:4px 9px;font-size:14px}.lastev{padding:5px 6px}.lastev .lb2>span:first-child{display:none}.lastev .lb2 button{padding:2px 7px;font-size:13px}.lastev .lb2 .ev{min-width:30px;font-size:15px}.lastev .sp{width:2px}}
 .lastev{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:44px}
 .ah{display:flex;align-items:center;gap:12px;margin-bottom:12px}
 .ah .x{margin-left:auto;min-height:40px}
@@ -777,11 +784,16 @@ function courtTap(ev,svg){
 function recordAttackAuto(){
   const t=sel.team,pid=sel.pid,o=other(t);
   const e={t:'act',s:curIdx(),team:t,pid,sk:'A',ev:null,auto:true};
-  if(sel.loc){e.d=sel.loc.d;e.l=sel.loc.l;if(sel.loc.d<0)e.back=true;else if(!inCourt(sel.loc)){e.ev='=';delete e.auto;}}
+  let mo=false;
+  if(sel.loc){e.d=sel.loc.d;e.l=sel.loc.l;
+    if(sel.loc.d<0){if(sel.loc.d>=-9&&sel.loc.l>=0&&sel.loc.l<=9)e.back=true;else mo=true;} // dentro le linee del proprio campo = muro che torna; fuori = mani-out
+    else if(!inCourt(sel.loc)){e.ev='=';delete e.auto;}}
   const blk=suggestBlocker(t,pid);
   if(blk){e.blk=blk;const k=attKind(cur(),t,pid),bp=M.teams[o].players.find(x=>x.id===blk),dir=bp&&bp.bk&&bp.bk[k];if(dir)e.bdir=dir;else e.bq=k;}
   if(sel.tapTeam===o&&sel.tapPid)e.def=sel.tapPid;
+  if(mo){e.ev='#';e.bdir='mo';delete e.bq;delete e.auto;delete e.def;}
   ensureServe();pushAct(e);
+  if(mo)toast(`Fuori dopo il muro: mani-out, punto <span class="t${t}">${esc(M.teams[t].name)}</span>`);
   if(e.ev==='='&&e.blk){moQuick={i:M.events.length-1};clearTimeout(moT);moT=setTimeout(()=>{moQuick=null;if(tab==='match'){render();askBlocks();}},6000);render();}
 }
 // palla fuori dopo il muro: "Era mani-out" ribalta il punto
@@ -1047,7 +1059,7 @@ function matchView(){
     <div class="row" style="margin-top:8px"><button class="bkp" data-a="export">⬇ Salva backup (consigliato)</button></div><p class="small">La partita è già nell'Archivio dell'iPad. Il backup la salva anche fuori, in File o via mail.</p></div></div>`;
   }
   const lp=sel.pid?pl(sel.pid):null;
-  let loc='';
+  let loc='',locInfo='';
   if(sel.step==='loc'){
     const le=S.rally.length?M.events[S.rally[S.rally.length-1]]:null;
     let l2='';
@@ -1060,7 +1072,8 @@ function matchView(){
       l2=`<div class="lb2"><span>Alzata:</span>${SETTD[le.dest].map(([k,l])=>`<button data-a="etype" data-k="${k}" class="${le.btype===k?'on':''}">${l}</button>`).join('')}<span class="sp"></span>${EV.E.map(([c,l])=>`<button data-a="elev" data-k="${c}" class="ev ${EVC[c]} ${lv===c?'on':''}" title="${l}">${c}</button>`).join('')}</div>`;
     }
     const onLeft=sel.team===(M.ui.flip?'B':'A');
-    loc=`<div class="locbar ${onLeft?'pl':'pr'}"><div class="lb1">👆 ${sel.sk==='S'?`Battuta ${sel.st==='F'?'float':sel.st==='R'?'rotante':''} di #${esc(lp.num)}: tocca dove arriva`:`Attacco #${esc(lp.num)}: tocca dove arriva`} <button data-a="skiploc">Salta</button>${sel.sk==='A'?'<button data-a="freeb" class="freeb">Palla libera</button><button data-a="altro">Altro…</button>':''}${S.rally.length?'<button data-a="back">↩ Indietro</button>':''}<button data-a="clearsel">Annulla</button></div></div>${l2?`<div class="locbar lbb">${l2}</div>`:''}`;
+    loc=`<div class="locside ${onLeft?'sl':'sr'}"><div class="lsh">👆 ${sel.sk==='S'?'Battuta':'Attacco'}<br><b>#${esc(lp.num)}</b></div><button data-a="skiploc">Salta</button>${sel.sk==='A'?'<button data-a="freeb" class="freeb">Palla<br>libera</button><button data-a="altro">Altro…</button>':''}${S.rally.length?'<button data-a="back">↩ Indietro</button>':''}<button data-a="clearsel">Annulla</button></div>`;
+    locInfo=l2||`<span class="hintp">👆 ${sel.sk==='S'?`Battuta #${esc(lp.num)}`:`Attacco #${esc(lp.num)}`}: tocca dove arriva (fuori dalle linee bianche = fuori)</span>`;
   }
   const last=M.events.length?desc(M.events[M.events.length-1],M.events.length-1):'<span class="small">Tocca un giocatore per registrare un\'azione</span>';
   const rally=!S.done&&S.rally.length?S.rally.map(k=>{const e=M.events[k];return`<span class="rc"><span class="dot t${e.team}"></span>#${esc(pl(e.pid).num)} ${SK[e.sk]}${e.st?' '+STYPE[e.st].toLowerCase():''} <b>${C.ann[k].effEv}</b></span>`;}).join(''):'';
@@ -1069,6 +1082,7 @@ function matchView(){
    else if(P&&P.mode!=='att'&&!sel.step)info=`<span class="hintp">Palla a <b class="t${P.team}">${esc(M.teams[P.team].name)}</b>: tocca chi attacca</span> ${rally}`;}
   if(!S.done&&!S.rally.length&&!sel.step){const sp=pl(S.rot[S.serve][0]);
     info=`<span class="srvl"><span class="dot t${S.serve}"></span>Battuta <b>#${esc(sp.num)} ${esc(sp.name)}</b></span><button class="sbtn" data-a="srv" data-k="F">Float</button><button class="sbtn" data-a="srv" data-k="R">Rotante</button>`;}
+  if(locInfo)info=locInfo;
   const strip=p1Strip(S);
   return`<div class="game ${strip?'hasq':''}"><div class="cw">${courtSVG()}${loc}${over}${drawerOpen?'':recPanel()}${drawerOpen?drawerHTML():''}${moQuick?'<button class="moq" data-a="wasmo">Era mani-out? Punto a chi attacca</button>':''}</div>
   ${libWarn()}${strip}
