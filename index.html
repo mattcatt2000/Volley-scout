@@ -182,6 +182,7 @@ svg.mm{width:100%;max-width:170px;background:#fff;border-radius:8px}
 .bkp{background:#2f8a52;border-color:#2f8a52;font-weight:700}
 .foulb{background:#6b2a10;border-color:#a3461d}
 .freeb{background:#3d5a80;border-color:#5b7fb0;font-weight:700}
+.lued{min-height:30px;padding:2px 10px;font-size:12px;margin-top:3px;background:transparent;border-color:#3a4a66;color:var(--mut)}
 /* modal */
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:20px 10px}
 #modal.on{display:flex}
@@ -864,8 +865,15 @@ function openLineup(){
   LU.set={A:LU.A.find(p=>p&&pl(p).role==='P')||'',B:LU.B.find(p=>p&&pl(p).role==='P')||''};
   showModal(lineupHTML());
 }
+// correggere la formazione del set in corso: le azioni restano, l'app ricalcola tutto
+function editLineup(){
+  const i=curIdx(),st=M.sets[i];if(!st)return;
+  LU={A:st.lineup.A.slice(),B:st.lineup.B.slice(),serve:st.serve,lib:{A:st.lib?.A||'',B:st.lib?.B||''},err:'',edit:true};
+  LU.set={A:LU.A.find(p=>p&&pl(p).role==='P')||'',B:LU.B.find(p=>p&&pl(p).role==='P')||''};
+  sel=rs();showModal(lineupHTML());
+}
 function lineupHTML(){
-  const i=M.sets.length;
+  const i=LU.edit?curIdx():M.sets.length;
   const team=t=>{
     const rl=p=>p.role&&p.role!=='X'?` (${p.role})`:'';
     const opts=v=>`<option value="">—</option>`+roster(t).map(p=>`<option value="${p.id}" ${p.id===v?'selected':''}>${esc(p.num)} ${esc(p.name)}${rl(p)}</option>`).join('');
@@ -874,13 +882,13 @@ function lineupHTML(){
     <div class="lucell luset" style="margin-top:8px"><span>Chi è il palleggiatore? (ricavo gli altri ruoli dalla formazione)</span><select data-f="luset" data-team="${t}"><option value="">—</option>${LU[t].filter(Boolean).map(p=>`<option value="${p}" ${LU.set[t]===p?'selected':''}>${esc(pl(p).num)} ${esc(pl(p).name)}</option>`).join('')}</select></div>
     <div class="lucell" style="margin-top:8px"><span>Libero (entra da solo al posto del centrale in seconda linea)</span><select data-f="lulib" data-team="${t}"><option value="">Nessun libero</option>${roster(t).map(p=>`<option value="${p.id}" ${p.id===LU.lib[t]?'selected':''}>${esc(p.num)} ${esc(p.name)}${rl(p)}</option>`).join('')}</select></div><div class="lucell" style="margin-top:8px"><span>Ricezione (la cambi anche prima di ogni battuta)</span><select data-f="rxmode" data-team="${t}"><option value="cl" ${M.teams[t].rx!=='inv'?'selected':''}>Classica: martello 1ª linea in 1, libero in 6, martello 2ª linea in 5 · pall. in 1: opposto in 4, martello in 2</option><option value="inv" ${M.teams[t].rx==='inv'?'selected':''}>Inversa: martello 1ª linea in 5, martello 2ª linea in 6, libero in 1 · pall. in 1: opposto in 2, martello in 4</option></select></div></div>`;
   };
-  return`<h3>Formazione set ${i+1}${i===4?' (tie-break a 15)':''}</h3>
+  return`<h3>${LU.edit?'Correggi formazione':'Formazione'} set ${i+1}${i===4?' (tie-break a 15)':''}</h3>${LU.edit?'<p class="small">Formazione di <b>inizio set</b>: le azioni già registrate restano, e l\'app ricalcola rotazioni e posizioni da qui.</p>':''}
   <div class="lurow">${team('A')}${team('B')}</div>
   <div class="lbl" style="margin-top:14px">Prima battuta</div>
   <div class="row"><button data-a="lu-serve" data-team="A" class="${LU.serve==='A'?'bA':''}">${esc(M.teams.A.name)}</button><button data-a="lu-serve" data-team="B" class="${LU.serve==='B'?'bB':''}">${esc(M.teams.B.name)}</button></div>
   ${LU.err?`<div class="warn">${LU.err}</div>`:''}
   <p class="small">Dal palleggiatore ricavo i ruoli con lo schema classico: palleggiatore, poi in senso di rotazione martello, centrale, opposto, martello, centrale. Se uno è diverso lo cambi tenendo premuto sul giocatore. Metti i 6 di partenza con i centrali: il libero entra da solo per il centrale in seconda linea (tranne quando il centrale batte) ed esce quando il centrale torna in prima linea.</p>
-  <div class="row" style="margin-top:10px"><button data-a="close">Chiudi</button><button class="primary" data-a="lu-ok">Inizia set ${i+1}</button></div>`;
+  <div class="row" style="margin-top:10px"><button data-a="close">Chiudi</button><button class="primary" data-a="lu-ok">${LU.edit?'Salva formazione':'Inizia set '+(i+1)}</button></div>`;
 }
 function confirmLineup(){
   for(const t of['A','B']){
@@ -892,7 +900,16 @@ function confirmLineup(){
     if(LU.lib[t]&&!LU[t].some(p=>pl(p).role==='C')&&!LU.ok){LU.err=`${esc(M.teams[t].name)}: nessun giocatore con ruolo "C" (centrale) nei 6, quindi il libero non entrerà mai. Correggi i ruoli in "Squadre" oppure premi di nuovo "Inizia set" per continuare.`;LU.ok=true;showModal(lineupHTML());return;}
     if(LU.lib[t]&&LU[t].includes(LU.lib[t])){LU.err=`Il libero di ${esc(M.teams[t].name)} non va nei 6 di partenza: mettilo solo nella casella Libero.`;showModal(lineupHTML());return;}
   }
-  M.sets.push({lineup:{A:LU.A.slice(),B:LU.B.slice()},serve:LU.serve,lib:{A:LU.lib.A||null,B:LU.lib.B||null}});
+  const ns={lineup:{A:LU.A.slice(),B:LU.B.slice()},serve:LU.serve,lib:{A:LU.lib.A||null,B:LU.lib.B||null}};
+  if(LU.edit){const si=curIdx(),old=M.sets[si],map={};
+    // chi ho scambiato/sostituito nella formazione: sposto anche le azioni già registrate
+    ['A','B'].forEach(t=>{const o=old.lineup[t].concat([old.lib?.[t]||'']),n=ns.lineup[t].concat([ns.lib[t]||'']);
+      o.forEach((x,i)=>{if(x&&n[i]&&x!==n[i])map[x]=n[i];});});
+    Object.keys(map).forEach(x=>{const y=map[x];if(!(y in map))map[y]=x;});
+    let moved=0;
+    if(Object.keys(map).length)M.events.forEach(e=>{if(e.s!==si)return;['pid','blk','in','out'].forEach(f=>{if(e[f]&&map[e[f]]){e[f]=map[e[f]];if(f==='pid')moved++;}});});
+    M.sets[si]=Object.assign(old,ns);LU=null;sel=rs();closeModal();commit();toast(moved?`Formazione corretta: spostate ${moved} azioni`:'Formazione corretta');return;}
+  M.sets.push(ns);
   LU=null;sel=rs();closeModal();commit();
 }
 
@@ -990,7 +1007,7 @@ function scoreboard(){
     <button class="plus b${left}" data-a="pt" data-team="${left}" ${live?'':'disabled'}>+1</button>
     <div class="board"><div class="sw">Set ${S?S.i+1:'–'} · set ${C.sw[left]}-${C.sw[right]}</div>
     <div class="pts"><span>${S?S.score[left]:0}</span><span class="sep">:</span><span>${S?S.score[right]:0}</span></div>
-    <div class="sets">${sets||'&nbsp;'}</div></div>
+    <div class="sets">${sets||'&nbsp;'}</div>${S&&!S.done?'<button class="lued" data-a="lineupedit">✎ Formazione</button>':''}</div>
     <button class="plus b${right}" data-a="pt" data-team="${right}" ${live?'':'disabled'}>+1</button>
   </div>
   ${team(right,true)}</div>`;
@@ -1779,6 +1796,7 @@ document.addEventListener('click',ev=>{
     case'sub-pick':SUB[d.k]=d.pid;showModal(subHTML());break;
     case'sub-ok':confirmSub();break;
     case'lineup':openLineup();break;
+    case'lineupedit':editLineup();break;
     case'lu-serve':LU.serve=d.team;showModal(lineupHTML());break;
     case'lu-ok':confirmLineup();break;
     case'close':closeModal();break;
