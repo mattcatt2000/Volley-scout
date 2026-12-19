@@ -35,6 +35,8 @@ button.danger{background:#7a1f24;border-color:#a3282e}
 .sb{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
 .ctl{display:flex;gap:6px;flex-wrap:wrap}.ctl.r{justify-content:flex-end}
 .ctl button{min-height:42px;padding:6px 12px;font-size:14px}
+.ctl .frc{background:#0b111c;border-color:#3a4a66;color:var(--mut);font-size:13px}.ctl .frc b{color:#ffe14d}.ctl .frc span{font-size:12px}
+.frx{margin-top:12px;padding:8px 10px;border:1px solid #ffe14d55;border-radius:10px}
 .sbm{display:flex;align-items:center;gap:10px}
 .board{text-align:center;background:#0b111c;border:2px solid #444;border-radius:12px;padding:4px 18px;min-width:170px}
 .board .pts{font-size:46px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.05;display:flex;justify-content:center;gap:8px}
@@ -343,6 +345,7 @@ function compute(){
   M.events.forEach((e,idx)=>{
     const S=R.sets[e.s]; if(!S)return;
     const a={idx,s:e.s,score:{...S.score},serve:S.serve,effEv:e.ev,rid:R.rid};
+    if(e.t==='act'&&S.rot[e.team])a.ri=S.rot[e.team].indexOf(e.pid);
     R.ann[idx]=a;
     if(S.done)return;
     if(e.t==='act'){
@@ -1062,7 +1065,7 @@ function scoreboard(){
     const subs=S?S.subs[t]:0,to=S?S.to[t]:0;
     const srv=live&&S.serve===t?' <span class="srv">🏐</span>':'';
     return`<div class="sbt ${r?'r':''}"><div class="nm t${t}">${r?srv.trim()+' ':''}${esc(M.teams[t].name)}${r?'':srv}</div>
-    <div class="ctl ${r?'r':''}"><button data-a="to" data-team="${t}" ${live?'':'disabled'}>Timeout <span class="todot ${to>0?'u':''}"></span><span class="todot ${to>1?'u':''}"></span></button><button data-a="sub" data-team="${t}" ${live?'':'disabled'}>Cambio ${subs}/6</button><button data-a="libset" data-team="${t}" ${S?'':'disabled'}>${S&&S.lib[t]?'Libero #'+esc(pl(S.lib[t]).num)+(S.rot[t].includes(S.lib[t])?' · in campo':' · fuori'):'Libero: nessuno'}</button></div></div>`;
+    <div class="ctl ${r?'r':''}"><button data-a="to" data-team="${t}" ${live?'':'disabled'}>Timeout <span class="todot ${to>0?'u':''}"></span><span class="todot ${to>1?'u':''}"></span></button><button data-a="sub" data-team="${t}" ${live?'':'disabled'}>Cambio ${subs}/6</button><button data-a="libset" data-team="${t}" ${S?'':'disabled'}>${S&&S.lib[t]?'Libero #'+esc(pl(S.lib[t]).num)+(S.rot[t].includes(S.lib[t])?' · in campo':' · fuori'):'Libero: nessuno'}</button>${S?frontChip(t):''}</div></div>`;
   };
   const sets=C.sets.map(s=>`<span class="${s.done?'':'cs'}">${s.score[left]}-${s.score[right]}</span>`).join('');
   return`<div class="sb">${team(left,false)}
@@ -1465,6 +1468,65 @@ function liveExtraHTML(t,mineSide){
   h+=`<div class="lbl" style="margin-top:14px">Chi rende di più per fondamentale</div><div class="best">${best.map(([f,u,arr])=>`<div><b>${f}</b>${arr.length?arr.map(x=>`<span>#${esc(x.p.num)} ${esc(x.p.name)} · ${x.raw?x.v:x.v+'%'} <i>${x.raw?'':u+' su '+x.n}</i></span>`).join(''):'<span class="small">pochi dati</span>'}</div>`).join('')}</div>`;
   return h;
 }
+// punti di forza (f), debolezze (d) e tendenze (i) di una squadra, uguali per le due squadre
+function teamNotes(t,T,P,MIN){
+  const A=T[t],O=T[other(t)],f=[],d=[],i=[],opp=t!==(M.my==='B'?'B':'A');
+  const hit=s=>opp?` <i>→ ${s}</i>`:'';
+  const ae=z=>Math.round(100*(z.k-z.e-z.b)/z.n);
+  const rots=Object.entries(A.rot).filter(([k,R])=>R.n>=4).map(([k,R])=>({k,s:R.w*2-R.n,co:pn(R.co.w,R.co.n)}));
+  if(rots.length){const w=rots.reduce((a,b)=>b.s<a.s?b:a),b=rots.reduce((a,c)=>c.s>a.s?c:a);
+    if(w.s<0)d.push(['bad',`Rotazione più in difficoltà: <b>${w.k}</b>, saldo ${w.s}${w.co!=null?`, cambio palla ${w.co}%`:''}.${hit('spingete in battuta lì')}`]);
+    if(b.s>0&&b.k!==w.k)f.push(['ok',`Rotazione migliore: <b>${b.k}</b>, saldo +${b.s}.`]);}
+  const recs=Object.entries(A.rec.pid).filter(([p,z])=>z.n>=MIN).map(([p,z])=>({p,v:pn(z.g,z.n),n:z.n}));
+  if(recs.length){const w=recs.reduce((a,b)=>b.v<a.v?b:a),b=recs.reduce((a,c)=>c.v>a.v?c:a);
+    if(recs.length>1&&tone('rp',w.v)!=='ok')d.push(['bad',`Ricevitore più debole: <b>${P(w.p)}</b>, ${w.v}% positiva su ${w.n}.${hit('battete su di lui')}`]);
+    if(tone('rp',b.v)==='ok')f.push(['ok',`Ricezione solida con <b>${P(b.p)}</b>: ${b.v}% positiva su ${b.n}.`]);}
+  const lanes=Object.entries(A.rec.lane).filter(([k,z])=>z.n>=4).map(([k,z])=>({k,v:pn(z.g,z.n)}));
+  if(lanes.length>1){const w=lanes.reduce((a,b)=>b.v<a.v?b:a);d.push(['bad',`Ricevono peggio nella fascia <b>${w.k==='6'?'centrale (6)':'lato del '+w.k}</b>: ${w.v}% positiva.${hit('battete lì')}`]);}
+  const sF=A.rec.st.F,sR=A.rec.st.R;if(sF&&sR&&sF.n>=4&&sR.n>=4){const fv=pn(sF.g,sF.n),rv=pn(sR.g,sR.n);d.push([Math.min(fv,rv)<TH.rp[1]?'bad':'',`Soffrono di più la <b>${fv<rv?'float':'rotante'}</b> (float ${fv}% · rotante ${rv}%).`]);}
+  const qg=A.att.q.g,qp=A.att.q.p;if(qg.n>=4&&qp.n>=4)i.push(['',`Attacco dopo ricezione buona: efficienza ${ae(qg)}% · dopo ricezione scarsa: ${ae(qp)}%.`]);
+  const kinds=Object.entries(A.att.kind).filter(([k,z])=>z.n>=MIN&&k!=='X').map(([k,z])=>({k,v:ae(z)}));
+  if(kinds.length>1){const b=kinds.reduce((a,c)=>c.v>a.v?c:a),w=kinds.reduce((a,c)=>c.v<a.v?c:a);f.push(['ok',`Attacco che rende di più: <b>${nm(AKIND,b.k)}</b> (efficienza ${b.v}%).`]);if(w.k!==b.k&&w.v<TH.ae[1])d.push(['bad',`Attacco in difficoltà: <b>${nm(AKIND,w.k)}</b> (efficienza ${w.v}%).`]);}
+  const atk=Object.entries(A.att.pid).filter(([p,z])=>z.n>=MIN).map(([p,z])=>({p,v:ae(z),k:pn(z.k,z.n),n:z.n}));
+  if(atk.length){const b=atk.reduce((a,c)=>c.k>a.k?c:a),w=atk.reduce((a,c)=>c.v<a.v?c:a);
+    const D=A.att.dir[b.p];let dtx='';if(D){const tt=Object.values(D).reduce((a,c)=>a+c,0),e=Object.entries(D).sort((a,c)=>c[1]-a[1])[0];if(tt>=3)dtx=` Colpisce soprattutto in <b>${e[0]}</b> (${pn(e[1],tt)}%).`;}
+    f.push(['ok',`Attaccante più pericoloso: <b>${P(b.p)}</b>, ${b.k}% punti su ${b.n}.${dtx}`]);
+    if(w.p!==b.p&&w.v<TH.ae[1])d.push(['bad',`<b>${P(w.p)}</b> in attacco: efficienza ${w.v}% su ${w.n}.`]);}
+  if(A.blkBy2){const e=Object.entries(A.blkBy2).sort((a,b)=>b[1]-a[1])[0];if(e&&e[1]>=2)d.push(['bad',`Il muro di <b>${P(e[0])}</b> li ha fermati ${e[1]} volte.`]);}
+  const bp=Object.values(O.blkBy2||{}).reduce((a,b)=>a+b,0);if(bp>=2)f.push(['ok',`Muro: <b>${bp}</b> muri punto.`]);
+  if(A.srv.n>=MIN){const ac=pn(A.srv.ace,A.srv.n),er=pn(A.srv.err,A.srv.n);if(A.srv.ace>=2)f.push(['ok',`Battuta: <b>${A.srv.ace}</b> ace (${ac}%).`]);if(tone('se',er)==='bad')d.push(['bad',`Troppi errori in battuta: ${A.srv.err} su ${A.srv.n} (${er}%).`]);}
+  const def=Object.entries(A.def.pid).filter(([p,z])=>z.n>=4).map(([p,z])=>({p,v:pn(z.g,z.n),n:z.n}));
+  if(def.length>1){const w=def.reduce((a,b)=>b.v<a.v?b:a),b=def.reduce((a,c)=>c.v>a.v?c:a);d.push(['bad',`Difende peggio: <b>${P(w.p)}</b> (${w.v}% giocabili su ${w.n}).${hit('attaccate su di lui')}`]);if(b.p!==w.p&&b.v>=60)f.push(['ok',`Difesa: <b>${P(b.p)}</b> tiene il ${b.v}% di palloni giocabili.`]);}
+  const top=m=>{const tt=Object.values(m).reduce((a,b)=>a+b,0);const e=Object.entries(m).sort((a,b)=>b[1]-a[1])[0];return e?{k:e[0],v:pn(e[1],tt),t:tt}:null;};
+  const sg=top(A.set.g),sp=top(A.set.p);
+  if(sg&&sg.t>=MIN)i.push(['',`Palleggiatore, con ricezione buona: alza soprattutto a <b>${nm(AKIND,sg.k)}</b> (${sg.v}% di ${sg.t}).`]);
+  if(sp&&sp.t>=4)i.push(['',`Con ricezione scarsa: soprattutto a <b>${nm(AKIND,sp.k)}</b> (${sp.v}% di ${sp.t}).`]);
+  (A.gift>O.gift?d:i).push([A.gift>O.gift?'bad':'',`Punti regalati con errori: <b>${A.gift}</b> (avversario: ${O.gift}).`]);
+  return{f,d,i};
+}
+// martello di prima linea che riceve: quante volte poi attacca lui, e con che efficienza
+function frontRx(t,fs){
+  const L=actsOf(fs),byRid=groupRid(L),tot={n:0,to:0,k:0,e:0,b:0},pid={};
+  Object.values(byRid).forEach(R=>{R.forEach((x,j)=>{
+    if(x.e.team!==t||x.e.sk!=='R'||pl(x.e.pid).role!=='S'||![1,2,3].includes(x.a.ri))return;
+    let at=null;for(let k=j+1;k<R.length;k++){const y=R[k];if(y.e.team!==t)break;if(y.e.sk==='A'){at=y;break;}}
+    if(!at)return;
+    const z=pid[x.e.pid]=pid[x.e.pid]||{n:0,to:0,k:0,e:0,b:0};
+    [tot,z].forEach(o=>{o.n++;if(at.e.pid===x.e.pid){o.to++;const v=at.a.effEv;if(v==='#')o.k++;if(v==='=')o.e++;if(v==='/')o.b++;}});
+  });});
+  return{tot,pid};
+}
+const frEff=o=>o.to?Math.round(100*(o.k-o.e-o.b)/o.to):null;
+function frontRxHTML(t){
+  const{tot,pid}=frontRx(t,liveFs()),rows=Object.entries(pid);
+  return`<div class="frx"><div class="lbl">Martello di 1ª linea che riceve</div>
+  <div class="kp2"><div><b>${pn(tot.to,tot.n)??'–'}%</b><span>Alzate a lui (${tot.to}/${tot.n})</span></div><div><b>${frEff(tot)??'–'}${tot.to?'%':''}</b><span>Efficienza dei suoi attacchi (${tot.k} punti, ${tot.e} err., ${tot.b} murati)</span></div></div>
+  ${rows.length?`<div class="tw"><table><tr><th class="l">Giocatore</th><th>Ricezioni</th><th>Alzate a lui</th><th>Punti</th><th>Err</th><th>Mur.</th><th>Eff.</th></tr>${rows.map(([p,z])=>`<tr><td class="l">#${esc(pl(p).num)} ${esc(pl(p).name)}</td><td>${z.n}</td><td>${z.to} (${pct(z.to,z.n)})</td><td>${z.k}</td><td>${z.e}</td><td>${z.b}</td><td>${frEff(z)??'–'}${z.to?'%':''}</td></tr>`).join('')}</table></div>`:'<p class="small">Ancora nessuna ricezione del martello di prima linea seguita da un attacco.</p>'}</div>`;
+}
+function frontChip(t){
+  const{tot}=frontRx(t,null);
+  return`<button class="frc" data-a="tab" data-t="live" title="Martello di 1ª linea che riceve: alzate a lui ed efficienza (partita)">Ric. 1ª linea → att.: <b>${pn(tot.to,tot.n)??'–'}%</b> <span>(${tot.to}/${tot.n})</span> · eff. <b>${frEff(tot)??'–'}${tot.to?'%':''}</b></button>`;
+}
 function liveView(){
   if(!M.sets.length)return`<div class="empty"><p>Nessun dato ancora: inizia la partita.</p></div>`;
   const my=M.my==='B'?'B':'A',op=other(my),T=liveData(),A=T[my],O=T[op];
@@ -1475,47 +1537,15 @@ function liveView(){
   const rotBars=(o)=>{const ks=['P1','P6','P5','P4','P3','P2'].filter(k=>o.rot[k]);if(!ks.length)return'';
     const mx=Math.max(1,...ks.map(k=>Math.abs(o.rot[k].w*2-o.rot[k].n)));
     return`<div class="lbl" style="margin-top:12px">Saldo punti per rotazione (palleggiatore in…)</div>${ks.map(k=>{const R=o.rot[k],s=R.w*2-R.n;return`<div class="rb"><span>${k}</span><div class="rbt"><div class="rbz"></div><div class="rbb ${s>=0?'pos':'neg'}" style="width:${Math.abs(s)/mx*50}%;${s>=0?'left:50%':'right:50%'}"></div></div><b>${s>0?'+':''}${s}</b><i>c.palla ${pn(R.co.w,R.co.n)??'–'}%</i></div>`;}).join('')}`;};
-  const MIN=5,ins=[],opp=[];
-  // ---- mia squadra
-  const rots=Object.entries(A.rot).filter(([k,R])=>R.n>=4).map(([k,R])=>({k,s:R.w*2-R.n,co:pn(R.co.w,R.co.n)}));
-  if(rots.length){const w=rots.reduce((a,b)=>b.s<a.s?b:a),bst=rots.reduce((a,b)=>b.s>a.s?b:a);
-    if(w.s<0)ins.push(['bad',`Rotazione più in difficoltà: <b>${w.k}</b>, saldo ${w.s}${w.co!=null?`, cambio palla ${w.co}%`:''}.`]);
-    if(bst.s>0&&bst.k!==w.k)ins.push(['ok',`Rotazione migliore: <b>${bst.k}</b>, saldo +${bst.s}.`]);}
-  const recs=Object.entries(A.rec.pid).filter(([p,z])=>z.n>=MIN).map(([p,z])=>({p,v:pn(z.g,z.n),n:z.n}));
-  if(recs.length>1){const w=recs.reduce((a,b)=>b.v<a.v?b:a);if(tone('rp',w.v)==='bad')ins.push(['bad',`Ricezione: <b>${P(w.p)}</b> al ${w.v}% di positività (${w.n} ricezioni): l'avversario lo cerca?`]);}
-  const sF=A.rec.st.F,sR=A.rec.st.R;if(sF&&sR&&sF.n>=4&&sR.n>=4){const f=pn(sF.g,sF.n),r=pn(sR.g,sR.n);ins.push([Math.min(f,r)<TH.rp[1]?'bad':'',`Ricezione contro float ${f}% · contro rotante ${r}%: soffrite di più la ${f<r?'float':'rotante'}.`]);}
-  const qg=A.att.q.g,qp=A.att.q.p;if(qg.n>=4&&qp.n>=4){const eg=Math.round(100*(qg.k-qg.e-qg.b)/qg.n),ep=Math.round(100*(qp.k-qp.e-qp.b)/qp.n);ins.push([ep<TH.ae[1]?'bad':'',`Attacco dopo ricezione buona: efficienza ${eg}% · dopo ricezione scarsa: ${ep}%.`]);}
-  const kinds=Object.entries(A.att.kind).filter(([k,z])=>z.n>=MIN&&k!=='X').map(([k,z])=>({k,ae:Math.round(100*(z.k-z.e-z.b)/z.n),n:z.n}));
-  if(kinds.length>1){const b=kinds.reduce((a,c)=>c.ae>a.ae?c:a),w=kinds.reduce((a,c)=>c.ae<a.ae?c:a);ins.push(['ok',`Attacco che rende di più: <b>${nm(AKIND,b.k)}</b> (efficienza ${b.ae}%).`]);if(w.k!==b.k&&w.ae<TH.ae[1])ins.push(['bad',`Attacco in difficoltà: <b>${nm(AKIND,w.k)}</b> (efficienza ${w.ae}%).`]);}
-  const atk=Object.entries(A.att.pid).filter(([p,z])=>z.n>=MIN).map(([p,z])=>({p,ae:Math.round(100*(z.k-z.e-z.b)/z.n),k:pn(z.k,z.n),n:z.n}));
-  if(atk.length){const w=atk.reduce((a,c)=>c.ae<a.ae?c:a);if(w.ae<TH.ae[1])ins.push(['bad',`<b>${P(w.p)}</b> in attacco: ${w.k}% punti, efficienza ${w.ae}% su ${w.n}.`]);}
-  if(A.blkBy2){const e=Object.entries(A.blkBy2).sort((a,b)=>b[1]-a[1])[0];if(e&&e[1]>=2)ins.push(['bad',`Il muro di <b>${P(e[0])}</b> vi ha fermato ${e[1]} volte.`]);}
-  ins.push([A.gift>O.gift?'bad':'',`Punti regalati con errori: <b>${A.gift}</b> (avversario: ${O.gift}).`]);
-  // ---- avversario
-  const orec=Object.entries(O.rec.pid).filter(([p,z])=>z.n>=MIN).map(([p,z])=>({p,v:pn(z.g,z.n),n:z.n}));
-  if(orec.length>1){const w=orec.reduce((a,b)=>b.v<a.v?b:a);opp.push(['ok',`Ricevitore più debole: <b>${P(w.p)}</b> (${w.v}% positiva su ${w.n}). Battete su di lui.`]);}
-  const lanes=Object.entries(O.rec.lane).filter(([k,z])=>z.n>=4).map(([k,z])=>({k,v:pn(z.g,z.n),n:z.n}));
-  if(lanes.length>1){const w=lanes.reduce((a,b)=>b.v<a.v?b:a);opp.push(['ok',`Ricevono peggio nella fascia <b>${w.k==='6'?'centrale (6)':'lato del '+w.k}</b>: ${w.v}% positiva.`]);}
-  const oF=O.rec.st.F,oR=O.rec.st.R;if(oF&&oR&&oF.n>=4&&oR.n>=4){const f=pn(oF.g,oF.n),r=pn(oR.g,oR.n);opp.push(['',`Soffrono di più la <b>${f<r?'float':'rotante'}</b> (float ${f}% · rotante ${r}%).`]);}
-  const top=m=>{const t=Object.values(m).reduce((a,b)=>a+b,0);const e=Object.entries(m).sort((a,b)=>b[1]-a[1])[0];return e?{k:e[0],v:pn(e[1],t),t}:null;};
-  const sg=top(O.set.g),sp=top(O.set.p);
-  if(sg&&sg.t>=MIN)opp.push(['',`Palleggiatore, con ricezione buona: alza soprattutto a <b>${nm(AKIND,sg.k)}</b> (${sg.v}% di ${sg.t}).`]);
-  if(sp&&sp.t>=4)opp.push(['',`Con ricezione scarsa: soprattutto a <b>${nm(AKIND,sp.k)}</b> (${sp.v}% di ${sp.t}).`]);
-  const oatk=Object.entries(O.att.pid).filter(([p,z])=>z.n>=MIN).map(([p,z])=>({p,k:pn(z.k,z.n),n:z.n}));
-  if(oatk.length){const b=oatk.reduce((a,c)=>c.k>a.k?c:a);const D=O.att.dir[b.p];let dtx='';if(D){const t=Object.values(D).reduce((a,c)=>a+c,0),e=Object.entries(D).sort((a,c)=>c[1]-a[1])[0];if(t>=3)dtx=` Colpisce soprattutto in <b>${e[0]}</b> (${pn(e[1],t)}%).`;}
-    opp.push(['bad',`Attaccante più pericoloso: <b>${P(b.p)}</b>, ${b.k}% punti su ${b.n}.${dtx}`]);}
-  const orots=Object.entries(O.rot).filter(([k,R])=>R.n>=4).map(([k,R])=>({k,s:R.w*2-R.n}));
-  if(orots.length){const w=orots.reduce((a,b)=>b.s<a.s?b:a);if(w.s<0)opp.push(['ok',`Loro rotazione più debole: <b>${w.k}</b> (saldo ${w.s}). Spingete in battuta lì.`]);}
-  const odef=Object.entries(O.def.pid).filter(([p,z])=>z.n>=4).map(([p,z])=>({p,v:pn(z.g,z.n),n:z.n}));
-  if(odef.length>1){const w=odef.reduce((a,b)=>b.v<a.v?b:a);opp.push(['ok',`Difende peggio: <b>${P(w.p)}</b> (${w.v}% giocabili su ${w.n}).`]);}
-  if(O.gift)opp.push(['',`Punti che vi hanno regalato con errori: <b>${O.gift}</b>.`]);
+  const MIN=5,nA=teamNotes(my,T,P,MIN),nO=teamNotes(op,T,P,MIN);
   const list=a=>a.length?`<ul class="ins">${a.map(([c,t])=>`<li class="${c}">${t}</li>`).join('')}</ul>`:`<p class="small">Servono ancora un po' di azioni (almeno ${MIN} per dato).</p>`;
+  const notes=n=>`<div class="lbl" style="margin-top:12px">Punti di forza</div>${n.f.length?list(n.f):'<p class="small">Ancora nessuno evidente.</p>'}<div class="lbl" style="margin-top:8px">Punti deboli</div>${n.d.length?list(n.d):'<p class="small">Ancora nessuno evidente.</p>'}${n.i.length?`<div class="lbl" style="margin-top:8px">Tendenze</div>${list(n.i)}`:''}`;
   const setsB=`<button data-a="lset" data-v="cur" class="${liveSet==='cur'?'on':''}">Set in corso</button><button data-a="lset" data-v="all" class="${liveSet==='all'?'on':''}">Partita</button>${M.sets.map((s,i)=>`<button data-a="lset" data-v="${i}" class="${liveSet===String(i)?'on':''}">Set ${i+1}</button>`).join('')}`;
   return`<div class="wrap live">
   <div class="fl">${setsB}<span style="flex:1"></span><span class="small">La mia squadra:</span><button data-a="mysq" data-k="A" class="${my==='A'?'bA':''}">${N('A')}</button><button data-a="mysq" data-k="B" class="${my==='B'?'bB':''}">${N('B')}</button><button data-a="tab" data-t="match">← Torna al campo</button></div>
   <div class="cards">
-   <div class="box"><h3 class="tt t${my}">${N(my)} · cosa funziona e cosa no</h3>${kpis(A)}${list(ins)}${rotBars(A)}${liveExtraHTML(my)}</div>
-   <div class="box"><h3 class="tt t${op}">${N(op)} · dove colpirli</h3>${kpis(O)}${list(opp)}${rotBars(O)}${liveExtraHTML(op)}</div>
+   <div class="box"><h3 class="tt t${my}">${N(my)} · forza e debolezze</h3>${kpis(A)}${frontRxHTML(my)}${notes(nA)}${rotBars(A)}${liveExtraHTML(my)}</div>
+   <div class="box"><h3 class="tt t${op}">${N(op)} · forza e debolezze</h3>${kpis(O)}${frontRxHTML(op)}${notes(nO)}${rotBars(O)}${liveExtraHTML(op)}</div>
   </div>
   <div class="box" style="margin-top:12px"><div class="lbl">Scheda giocatore</div><select data-f="lpid"><option value="">Scegli un giocatore…</option>${['A','B'].map(t=>`<optgroup label="${N(t)}">${roster(t).map(p=>`<option value="${p.id}" ${livePid===p.id?'selected':''}>#${esc(p.num)} ${esc(p.name)} (${p.role})</option>`).join('')}</optgroup>`).join('')}</select></div>
   ${livePid?playerCard(livePid):''}
